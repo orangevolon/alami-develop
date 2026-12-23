@@ -1,3 +1,7 @@
-/node_modules
-/dist
-.firebase
+.firebase/
+.DS_Store
+source/
+out/
+REVIEW.md
+/public/Amir-Alami-CV.pdf
+/public/index.html
