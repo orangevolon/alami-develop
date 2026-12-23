@@ -6,6 +6,7 @@
   --rule: #cbc9bf;
   --accent: #2d42cf;
   --gutter: clamp(1.25rem, 5vw, 5rem);
+  --masthead-height: 3.5rem;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
@@ -43,11 +44,25 @@ a:focus-visible {
 }
 
 .masthead {
-  padding-block: 1.25rem;
-  padding-inline: var(--gutter);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-height: var(--masthead-height);
+  padding: 0.75rem var(--gutter);
+  background: var(--paper);
   border-bottom: 1px solid var(--rule);
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  .masthead {
+    background: linear-gradient(180deg, rgb(245 243 236 / 96%), rgb(245 243 236 / 76%));
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
 }
 
 .download {
@@ -123,7 +138,7 @@ a:focus-visible {
 
 .experience {
   padding-block: clamp(3rem, 8vw, 7rem);
-  scroll-margin-top: 1rem;
+  scroll-margin-top: calc(var(--masthead-height) + 1rem);
 }
 
 .experience-header {
@@ -168,6 +183,13 @@ a:focus-visible {
   margin-top: 0.3rem;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.brief {
+  margin-top: 0.55rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
 }
 
 .meta {
