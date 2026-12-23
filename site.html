@@ -6,14 +6,11 @@
   <meta name="description" content="Amir Alami’s experience and downloadable CV.">
   <title>alami.dev — Amir Alami</title>
   <link rel="stylesheet" href="styles.css">
+  <script type="module" src="background.js"></script>
 </head>
 <body>
-  <header class="masthead wrap">
-    <span>Amir Alami</span>
-    <a class="download" href="Amir-Alami-CV.pdf" download>
-      Download CV <span aria-hidden="true">↓</span>
-    </a>
-  </header>
+  <canvas class="background" aria-hidden="true" hidden></canvas>
+  <header class="masthead wrap">Amir Alami</header>
   <main class="wrap">
     <section class="hero" aria-labelledby="site-title">
       <h1 id="site-title">alami<span>.</span>dev</h1>
@@ -29,7 +26,12 @@
     </section>
 
     <section class="experience" id="experience" aria-labelledby="experience-title">
-      <h2 id="experience-title">Experience</h2>
+      <header class="experience-header">
+        <h2 id="experience-title">Experience</h2>
+        <a class="download" href="Amir-Alami-CV.pdf" download>
+          Download CV <span aria-hidden="true">↓</span>
+        </a>
+      </header>
       <ol class="roles" role="list">
         <!-- CV experience -->
       </ol>
