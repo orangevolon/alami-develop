@@ -19,3 +19,7 @@ Edit `cv.json` in the CV repo. Once the CV commit is available on GitHub, update
 ## Deploy
 
 Review the generated PDF for publication before deploying. Run `firebase deploy --only hosting` with an account that has access to the `alami-development` project. Firebase runs the build before uploading `public/`.
+
+## Experience logos
+
+The company marks in `public/logos/` identify employers from the CV. Sources: [AWS via Simple Icons](https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/amazonaws.svg), [Delivery Hero's comet via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Delivery_Hero_Logo.svg), [Shopify brand assets](https://www.shopify.com/brand-assets), and [Train Effective](https://traineffective.com/).

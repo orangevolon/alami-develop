@@ -1,12 +1,8 @@
-const vertexSource = `
-  attribute vec2 position;
-  varying vec2 uv;
+import { sampleParallax } from './parallax.js';
+import { createSurface } from './webgl.js';
 
-  void main() {
-    uv = position * vec2(0.5, -0.5) + 0.5;
-    gl_Position = vec4(position, 0.0, 1.0);
-  }
-`;
+const windCycle = 256;
+const windSpeed = 0.36;
 
 const fragmentSource = `
   #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -18,80 +14,118 @@ const fragmentSource = `
   uniform vec2 size;
   uniform float scroll;
   uniform float phase;
+  uniform float travel;
   uniform vec2 pointer;
+  const float fineSpacing = 16.0;
+  const float coarseSpacing = 26.0;
 
-  float dots(vec2 pixel, float spacing, float radius) {
-    vec2 cell = mod(pixel, spacing) - spacing * 0.5;
-    return 1.0 - smoothstep(radius - 0.5, radius + 0.5, length(cell));
+  float hash(vec2 cell) {
+    vec3 p = fract(vec3(cell.xyx) * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  vec3 particleSeed(vec2 cell) {
+    vec3 p = fract(vec3(cell.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+  }
+
+  float particle(vec2 pixel, float spacing, float maxRadius, vec2 seed, out vec2 cell) {
+    cell = floor(pixel / spacing);
+    // Wrap whole cells so the horizontal flow can loop without a visible jump.
+    cell.x = mod(cell.x, ${windCycle}.0);
+    vec3 random = particleSeed(cell + seed);
+    if (random.z < 0.20) return 0.0;
+
+    float radius = mix(0.6, maxRadius, fract(random.z * 7.0));
+    float padding = maxRadius + 1.1;
+    vec2 center = mix(vec2(padding), vec2(spacing - padding), random.xy);
+    vec2 angle = vec2(phase) + random.xy * 6.283;
+    center += vec2(sin(angle.x), cos(angle.y)) * 0.6;
+    float distanceToCenter = length(mod(pixel, spacing) - center);
+    float shape = 1.0 - smoothstep(radius - 0.5, radius + 0.5, distanceToCenter);
+    return shape * mix(0.65, 1.0, fract(random.z * 19.0));
+  }
+
+  float noise(vec2 point) {
+    vec2 cell = floor(point);
+    vec2 blend = fract(point);
+    blend = blend * blend * (3.0 - 2.0 * blend);
+    float top = mix(hash(cell), hash(cell + vec2(1.0, 0.0)), blend.x);
+    float bottom = mix(hash(cell + vec2(0.0, 1.0)), hash(cell + 1.0), blend.x);
+    return mix(top, bottom, blend.y);
+  }
+
+  vec3 ink(float tint) {
+    vec3 blue = vec3(0.18, 0.32, 0.85);
+    vec3 lilac = vec3(0.57, 0.28, 0.74);
+    vec3 coral = vec3(0.85, 0.27, 0.25);
+    vec3 teal = vec3(0.03, 0.55, 0.44);
+    float tone = fract(tint) * 4.0;
+    if (tone < 1.0) return mix(blue, lilac, smoothstep(0.25, 0.75, tone));
+    if (tone < 2.0) return mix(lilac, coral, smoothstep(1.25, 1.75, tone));
+    if (tone < 3.0) return mix(coral, teal, smoothstep(2.25, 2.75, tone));
+    return mix(teal, blue, smoothstep(3.25, 3.75, tone));
+  }
+
+  vec2 wind(vec2 pixel, float time) {
+    float gust = pixel.y * 0.008 - time;
+    float lift = pixel.x * 0.005 + time;
+    return vec2(
+      12.0 * sin(gust) + 3.0 * sin(pixel.x * 0.004 + 2.0 * time),
+      5.0 * sin(lift - 0.55 * sin(gust))
+    );
   }
 
   void main() {
     vec2 pixel = uv * size;
 
-    // Mask the lattices into a broad band on the right, away from the text.
+    // Keep the particles in a broad band on the right, away from the text.
     float center = 0.27 + (1.0 - uv.x) * 0.55 + 0.10 * sin(uv.x * 7.0 + scroll * 0.002);
-    float band = 1.0 - smoothstep(0.02, 0.38, abs(uv.y - center));
-    float edge = smoothstep(0.30, 0.95, uv.x);
+    float band = 1.0 - smoothstep(0.02, 0.42, abs(uv.y - center));
+    float edge = smoothstep(0.20, 0.95, uv.x);
     float ripple = 0.65 + 0.35 * sin(pixel.x * 0.014 - pixel.y * 0.010 + scroll * 0.002 + phase);
 
-    // Give the two layers different amounts of drift and parallax.
-    vec2 breeze = vec2(sin(phase) * 7.0, (cos(phase) - 1.0) * 5.0);
+    // Advect both layers steadily, with a spatially varying sway on top.
     vec2 pull = (pointer - 0.5) * vec2(34.0, 26.0);
-    vec2 fineOffset = vec2(scroll * 0.04, scroll * 0.16) + breeze - pull * 0.4;
-    vec2 coarseOffset = vec2(8.0 - scroll * 0.02, 5.0 + scroll * 0.30) + breeze.yx * 0.8 - pull;
-    float fine = dots(pixel + fineOffset, 16.0, 1.05);
-    float coarse = dots(pixel + coarseOffset, 29.0, 1.45);
-    float alpha = band * edge * (0.23 * fine * ripple + 0.16 * coarse);
+    vec2 fineOffset = vec2(scroll * 0.04, scroll * 0.16) - pull * 0.4;
+    vec2 coarseOffset = vec2(8.0 - scroll * 0.02, 5.0 + scroll * 0.30) - pull;
+    vec2 finePosition = pixel + fineOffset;
+    finePosition += wind(finePosition, phase) * 0.7;
+    finePosition.x -= travel * fineSpacing;
+    vec2 coarsePosition = pixel + coarseOffset;
+    coarsePosition += wind(coarsePosition, phase + 0.8) * 1.15;
+    coarsePosition = mat2(0.96, 0.28, -0.28, 0.96) * coarsePosition;
+    coarsePosition.x -= travel * coarseSpacing;
+    vec2 fineCell;
+    vec2 coarseCell;
+    float fine = band * edge * 0.43 * ripple * particle(finePosition, fineSpacing, 1.65, vec2(4.0, 9.0), fineCell);
+    float coarse = band * edge * 0.35 * particle(coarsePosition, coarseSpacing, 2.2, vec2(11.0, 3.0), coarseCell);
+    float alpha = fine + coarse;
+    if (alpha < 0.002) {
+      gl_FragColor = vec4(0.0);
+      return;
+    }
 
-    gl_FragColor = vec4(vec3(0.18, 0.26, 0.81) * alpha, alpha);
+    // Give each particle a stable color and group neighboring colors into patches.
+    float fineTint = noise(fineCell * 0.13) + 0.18 * hash(fineCell);
+    float coarseTint = noise(coarseCell * 0.23 + 7.0) + 0.18 * hash(coarseCell);
+    gl_FragColor = vec4(ink(fineTint) * fine + ink(coarseTint) * coarse, alpha);
   }
 `;
 
-function compileShader(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    gl.deleteShader(shader);
-    throw new Error('Could not compile the background shader.');
-  }
-  return shader;
-}
-
 function createRenderer(canvas) {
-  const gl = canvas.getContext('webgl', {
-    antialias: false,
-    depth: false,
-    powerPreference: 'low-power',
-  });
-  if (!gl) return null;
-
-  const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource);
-  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  gl.deleteShader(vertex);
-  gl.deleteShader(fragment);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    gl.deleteProgram(program);
-    throw new Error('Could not link the background shader.');
-  }
-
-  const triangle = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, triangle);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.useProgram(program);
-  const position = gl.getAttribLocation(program, 'position');
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+  const surface = createSurface(canvas, fragmentSource);
+  if (!surface) return null;
+  const { gl, program } = surface;
   const size = gl.getUniformLocation(program, 'size');
   const scroll = gl.getUniformLocation(program, 'scroll');
   const phase = gl.getUniformLocation(program, 'phase');
+  const travel = gl.getUniformLocation(program, 'travel');
   const pointer = gl.getUniformLocation(program, 'pointer');
 
-  return (offset, drift, pointerX, pointerY) => {
+  return (offset, drift, distance, pointerX, pointerY) => {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
@@ -107,6 +141,7 @@ function createRenderer(canvas) {
     gl.uniform2f(size, width, height);
     gl.uniform1f(scroll, offset);
     gl.uniform1f(phase, drift);
+    gl.uniform1f(travel, distance);
     gl.uniform2f(pointer, pointerX, pointerY);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
@@ -118,10 +153,7 @@ let render;
 let frame = null;
 let lastDraw = null;
 let phase = 0;
-let pointerX = 0.5;
-let pointerY = 0.5;
-let targetX = 0.5;
-let targetY = 0.5;
+let travel = 0;
 
 function queueRender() {
   if (!render || document.hidden || frame !== null) return;
@@ -132,19 +164,18 @@ function draw(now) {
   frame = null;
   if (!render || document.hidden) return;
   if (reducedMotion.matches) {
-    render(0, 0, 0.5, 0.5);
+    render(0, 0, 0, 0.5, 0.5);
     return;
   }
 
   // Draw at most about 30 fps, even on high-refresh displays.
   const elapsed = lastDraw === null ? 0 : now - lastDraw;
   if (lastDraw === null || elapsed >= 32) {
-    const easing = 1 - Math.exp(-elapsed / 120);
-    pointerX += (targetX - pointerX) * easing;
-    pointerY += (targetY - pointerY) * easing;
     const turn = 2 * Math.PI;
     phase = (phase + elapsed * turn / 32_000) % turn;
-    render(window.scrollY, phase, pointerX, pointerY);
+    travel = (travel + elapsed * windSpeed / 1000) % windCycle;
+    const { scroll, x, y } = sampleParallax(now);
+    render(scroll, phase, travel, x, y);
     lastDraw = now;
   }
 
@@ -176,16 +207,6 @@ canvas.addEventListener('webglcontextlost', event => {
 });
 canvas.addEventListener('webglcontextrestored', setup);
 window.addEventListener('resize', queueRender);
-window.addEventListener('pointermove', event => {
-  if (event.pointerType === 'touch' || reducedMotion.matches) return;
-  targetX = event.clientX / window.innerWidth;
-  targetY = event.clientY / window.innerHeight;
-}, { passive: true });
-window.addEventListener('pointerout', event => {
-  if (event.relatedTarget !== null) return;
-  targetX = 0.5;
-  targetY = 0.5;
-}, { passive: true });
 document.addEventListener('visibilitychange', resetFrame);
 reducedMotion.addEventListener('change', resetFrame);
 setup();

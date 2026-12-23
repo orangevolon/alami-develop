@@ -7,15 +7,26 @@
   <title>alami.dev — Amir Alami</title>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="background.js"></script>
+  <script type="module" src="scroll-exit.js"></script>
+  <script type="module" src="wordmark.js"></script>
 </head>
-<body>
+<body id="top">
   <canvas class="background" aria-hidden="true" hidden></canvas>
-  <header class="masthead">Amir Alami</header>
+  <header class="masthead">
+    <a class="wordmark" href="#top" aria-label="alami.dev, back to top">alami<span>.</span>dev</a>
+    <a class="section-link" href="#experience">Experience</a>
+    <nav class="profiles" aria-label="Social profiles">
+      <!-- CV profiles -->
+    </nav>
+  </header>
   <main class="wrap">
     <section class="hero" aria-labelledby="site-title">
-      <h1 id="site-title">alami<span>.</span>dev</h1>
-      <div class="hero-details">
-        <p class="headline"><!-- CV headline --></p>
+      <div data-approach><h1 id="site-title">alami<span class="wordmark-accent">.</span>dev<span class="wordmark-baseline" aria-hidden="true"></span><canvas class="wordmark-cutouts" aria-hidden="true" hidden></canvas></h1></div>
+      <div class="hero-details" data-approach>
+        <div class="hero-intro">
+          <p class="headline"><!-- CV headline --></p>
+          <!-- CV email -->
+        </div>
         <a class="jump" href="#experience">
           <span>Experience</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -26,7 +37,7 @@
     </section>
 
     <section class="experience" id="experience" aria-labelledby="experience-title">
-      <header class="experience-header">
+      <header class="experience-header" data-approach>
         <h2 id="experience-title">Experience</h2>
         <a class="download" href="Amir-Alami-CV.pdf" download>
           Download CV <span aria-hidden="true">↓</span>
@@ -35,6 +46,11 @@
       <ol class="roles" role="list">
         <!-- CV experience -->
       </ol>
+      <footer class="download-footer">
+        <a class="download" href="Amir-Alami-CV.pdf" download>
+          Download CV <span aria-hidden="true">↓</span>
+        </a>
+      </footer>
     </section>
   </main>
 </body>
