@@ -17,6 +17,8 @@ const fragmentSource = `
   varying vec2 uv;
   uniform vec2 size;
   uniform float scroll;
+  uniform float phase;
+  uniform vec2 pointer;
 
   float dots(vec2 pixel, float spacing, float radius) {
     vec2 cell = mod(pixel, spacing) - spacing * 0.5;
@@ -30,11 +32,15 @@ const fragmentSource = `
     float center = 0.27 + (1.0 - uv.x) * 0.55 + 0.10 * sin(uv.x * 7.0 + scroll * 0.002);
     float band = 1.0 - smoothstep(0.02, 0.38, abs(uv.y - center));
     float edge = smoothstep(0.30, 0.95, uv.x);
-    float ripple = 0.65 + 0.35 * sin(pixel.x * 0.014 - pixel.y * 0.010 + scroll * 0.002);
+    float ripple = 0.65 + 0.35 * sin(pixel.x * 0.014 - pixel.y * 0.010 + scroll * 0.002 + phase);
 
-    // The two layers lag the page by different amounts as it scrolls.
-    float fine = dots(pixel + vec2(scroll * 0.04, scroll * 0.16), 16.0, 1.05);
-    float coarse = dots(pixel + vec2(8.0 - scroll * 0.02, 5.0 + scroll * 0.30), 29.0, 1.45);
+    // Give the two layers different amounts of drift and parallax.
+    vec2 breeze = vec2(sin(phase) * 7.0, (cos(phase) - 1.0) * 5.0);
+    vec2 pull = (pointer - 0.5) * vec2(34.0, 26.0);
+    vec2 fineOffset = vec2(scroll * 0.04, scroll * 0.16) + breeze - pull * 0.4;
+    vec2 coarseOffset = vec2(8.0 - scroll * 0.02, 5.0 + scroll * 0.30) + breeze.yx * 0.8 - pull;
+    float fine = dots(pixel + fineOffset, 16.0, 1.05);
+    float coarse = dots(pixel + coarseOffset, 29.0, 1.45);
     float alpha = band * edge * (0.23 * fine * ripple + 0.16 * coarse);
 
     gl_FragColor = vec4(vec3(0.18, 0.26, 0.81) * alpha, alpha);
@@ -82,8 +88,10 @@ function createRenderer(canvas) {
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
   const size = gl.getUniformLocation(program, 'size');
   const scroll = gl.getUniformLocation(program, 'scroll');
+  const phase = gl.getUniformLocation(program, 'phase');
+  const pointer = gl.getUniformLocation(program, 'pointer');
 
-  return offset => {
+  return (offset, drift, pointerX, pointerY) => {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
@@ -98,6 +106,8 @@ function createRenderer(canvas) {
     gl.viewport(0, 0, pixelsWide, pixelsHigh);
     gl.uniform2f(size, width, height);
     gl.uniform1f(scroll, offset);
+    gl.uniform1f(phase, drift);
+    gl.uniform2f(pointer, pointerX, pointerY);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }
@@ -106,13 +116,46 @@ const canvas = document.querySelector('.background');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let render;
 let frame = null;
+let lastDraw = null;
+let phase = 0;
+let pointerX = 0.5;
+let pointerY = 0.5;
+let targetX = 0.5;
+let targetY = 0.5;
 
 function queueRender() {
-  if (!render || frame !== null) return;
-  frame = requestAnimationFrame(() => {
-    frame = null;
-    render?.(reducedMotion.matches ? 0 : window.scrollY);
-  });
+  if (!render || document.hidden || frame !== null) return;
+  frame = requestAnimationFrame(draw);
+}
+
+function draw(now) {
+  frame = null;
+  if (!render || document.hidden) return;
+  if (reducedMotion.matches) {
+    render(0, 0, 0.5, 0.5);
+    return;
+  }
+
+  // Draw at most about 30 fps, even on high-refresh displays.
+  const elapsed = lastDraw === null ? 0 : now - lastDraw;
+  if (lastDraw === null || elapsed >= 32) {
+    const easing = 1 - Math.exp(-elapsed / 120);
+    pointerX += (targetX - pointerX) * easing;
+    pointerY += (targetY - pointerY) * easing;
+    const turn = 2 * Math.PI;
+    phase = (phase + elapsed * turn / 32_000) % turn;
+    render(window.scrollY, phase, pointerX, pointerY);
+    lastDraw = now;
+  }
+
+  queueRender();
+}
+
+function resetFrame() {
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = null;
+  lastDraw = null;
+  queueRender();
 }
 
 function setup() {
@@ -129,11 +172,20 @@ canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
   render = null;
   canvas.hidden = true;
+  resetFrame();
 });
 canvas.addEventListener('webglcontextrestored', setup);
 window.addEventListener('resize', queueRender);
-window.addEventListener('scroll', () => {
-  if (!reducedMotion.matches) queueRender();
+window.addEventListener('pointermove', event => {
+  if (event.pointerType === 'touch' || reducedMotion.matches) return;
+  targetX = event.clientX / window.innerWidth;
+  targetY = event.clientY / window.innerHeight;
 }, { passive: true });
-reducedMotion.addEventListener('change', queueRender);
+window.addEventListener('pointerout', event => {
+  if (event.relatedTarget !== null) return;
+  targetX = 0.5;
+  targetY = 0.5;
+}, { passive: true });
+document.addEventListener('visibilitychange', resetFrame);
+reducedMotion.addEventListener('change', resetFrame);
 setup();
