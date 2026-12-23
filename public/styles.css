@@ -7,6 +7,7 @@
   --accent: #2d42cf;
   --gutter: clamp(1.25rem, 5vw, 5rem);
   --masthead-height: 3.5rem;
+  --masthead-feather: clamp(3.75rem, 9vw, 7rem);
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
@@ -51,17 +52,36 @@ a:focus-visible {
   align-items: center;
   min-height: var(--masthead-height);
   padding: 0.75rem var(--gutter);
-  background: var(--paper);
-  border-bottom: 1px solid var(--rule);
   font-size: 0.875rem;
   font-weight: 600;
 }
 
+.masthead::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 calc(-1 * var(--masthead-feather));
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--paper) 1.5rem,
+    rgb(245 243 236 / 86%) var(--masthead-height),
+    transparent
+  );
+}
+
 @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
-  .masthead {
-    background: linear-gradient(180deg, rgb(245 243 236 / 96%), rgb(245 243 236 / 76%));
+  .masthead::before {
+    background: rgb(245 243 236 / 85%);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
+    mask-image: linear-gradient(
+      to bottom,
+      #000 1.5rem,
+      rgb(0 0 0 / 94%) var(--masthead-height),
+      rgb(0 0 0 / 40%) calc(var(--masthead-height) + var(--masthead-feather) * 0.6),
+      transparent
+    );
   }
 }
 
